@@ -16,6 +16,17 @@ def _append_parquet_row(path: Path, row: dict):
         df = pd.concat([old, df], ignore_index=True)
     df.to_parquet(path, index=False)
 
+def append_jsonl(artifacts_dir: Path, filename: str, row: dict) -> None:
+    """
+    Append a single row (dict) as JSON to a .jsonl file inside artifacts_dir.
+    Creates the file if it doesn't exist.
+    """
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    fpath = artifacts_dir / filename
+    with fpath.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
 def bump(artifacts_dir: Path):
     (artifacts_dir / ".bump").write_text(str(time.time()))
 

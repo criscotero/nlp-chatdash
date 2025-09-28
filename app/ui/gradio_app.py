@@ -181,12 +181,11 @@ def index_pdfs(files):
             f"Docs: {stats.get('n_docs',0)} | Páginas: {stats.get('n_pages',0)} | "
             f"Tópicos: {stats.get('n_topics',0)}")
 
-@log_query(ARTI, kind="docs")
+@log_query(ARTI, kind="docs")  # we'll make the decorator handle abstention
 def ask_docs(query_text: str, k: int = 5, tau: float = 0.35):
     """
-    Returns (answer, hits). If the top similarity is below tau, abstains:
-    - UI: returns a short message and empty hits
-    - Logs: since hits=[], your existing decorator will record mode='abstain'
+    Returns (answer, hits). Shows hits even when top similarity < tau.
+    Abstention will be decided/logged by the decorator.
     """
     answer, hits = query(query_text, _model, k=int(k))
     if not hits:
@@ -194,8 +193,8 @@ def ask_docs(query_text: str, k: int = 5, tau: float = 0.35):
 
     top_sim = float(hits[0].get("sim", 0.0))
     if top_sim < float(tau):
-        # Abstain: hide evidences so decorator logs 'abstain' (hits empty)
-        return (f"No hay suficiente confianza (sim={top_sim:.2f} < τ={float(tau):.2f}).", [])
+        # Keep evidences visible, but soften the answer text
+        answer = f"No hay suficiente confianza (sim={top_sim:.2f} < τ={float(tau):.2f})."
 
     return answer, hits
     
