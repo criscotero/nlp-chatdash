@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nlp-chatdash"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi==0.117.1",
+    "gradio==5.47.2",
+    "hdbscan==0.8.40",
+    "ipykernel==6.30.1",
+    "numpy==2.3.3",
+    "pandas==2.3.2",
+    "pip==25.2",
+    "plotly==6.3.0",
+    "pypdf==6.1.0",
+    "python-multipart==0.0.20",
+    "rapidfuzz==3.14.1",
+    "scikit-learn==1.7.2",
+    "sentence-transformers==5.1.1",
+    "streamlit==1.50.0",
+    "umap-learn==0.5.9.post2",
+    "uvicorn[standard]==0.37.0",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+    "nltk==3.9.1",
+    "streamlit-autorefresh==1.0.1",
+]
+
+[tool.setuptools]
+package-dir = {"" = "."}
+
+[tool.setuptools.packages.find]
+include = ["app","app*"]
+exclude = ["data*", "notebooks*", "tests*", "scripts*", "docs*"]
