@@ -24,6 +24,7 @@ Requires-Dist: pydantic>=2
 Requires-Dist: pydantic-settings>=2
 Requires-Dist: nltk==3.9.1
 Requires-Dist: streamlit-autorefresh==1.0.1
+Requires-Dist: openai>=1.109.1
 
 
 # 📚 NLP ChatDash

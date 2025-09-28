@@ -32,3 +32,4 @@ pydantic
 pydantic-settings
 
 streamlit-autorefresh==1.0.1
+openai

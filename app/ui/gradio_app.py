@@ -38,6 +38,8 @@ from app.rag.infer import responder
 from app.rag.train import build_faq_index
 from app.utils.hash import sha256_file
 from app.utils.text import norm
+from app.rag.synthesis import synth_with_hits
+
 # --------------------------------------------------------------------------------------
 # Paths & model bootstrap
 # --------------------------------------------------------------------------------------
@@ -195,6 +197,10 @@ def ask_docs(query_text: str, k: int = 5, tau: float = 0.35):
     if top_sim < float(tau):
         # Keep evidences visible, but soften the answer text
         answer = f"No hay suficiente confianza (sim={top_sim:.2f} < τ={float(tau):.2f})."
+        
+        if use_chatgpt:
+        # reemplaza el answer base por uno generado con GPT
+            answer = synth_with_hits(query_text, hits, answer)
 
     return answer, hits
     
@@ -274,6 +280,52 @@ def train_from_csv(csv_file):
     except Exception as e:
         return f"❌ Falló el entrenamiento: {e}"
 
+
+
+
+# --- One router for the 3 modes ---
+def unified_chat_fn(
+    message: str,
+    history,              # ChatInterface passes this; you can ignore
+    use_faq: bool,
+    use_docs: bool,
+    use_chatgpt: bool,    # only meaningful if use_docs=True
+    tau: float,
+    k: int,
+    tau_conf: float,
+    debug: bool,
+):
+    # Normalize choices to the three intended modes
+    # 1) FAQ only
+    if (use_faq and not use_docs) or (not use_faq and not use_docs):
+        # Reuse your existing FAQ chat (decorated, returns the proper dict)
+        return chat_faq_fn(message, history, tau, k, tau_conf, debug)
+
+    # 2) DOCS only
+    if use_docs and not use_chatgpt:
+        ans, doc_hits = ask_docs(message, k=int(k), tau=float(tau))  # decorated; logs RAG usage
+        # Let the decorator decide abstention; show hits anyway
+        return {
+            "role": "assistant",
+            "content": ans,
+            "answer": ans,
+            "mode": "answer" if doc_hits else "abstain",
+            "hits": doc_hits,
+        }
+
+    # 3) DOCS + ChatGPT (synthesis on top of hits)
+    if use_docs and use_chatgpt:
+        ans, doc_hits = ask_docs(message, k=int(k), tau=float(tau))  # decorated; logs retrieval
+        synth = synth_with_hits(message, doc_hits, ans)
+        return {
+            "role": "assistant",
+            "content": synth,
+            "answer": synth,   # expose synthesized text for logs if you later decorate this
+            "mode": "answer" if doc_hits else "abstain",
+            "hits": doc_hits,
+        }
+        
+        
 # --------------------------------------------------------------------------------------
 # Gradio UI
 # --------------------------------------------------------------------------------------
@@ -283,21 +335,17 @@ with gr.Blocks(title="AI Support Suite") as demo:
     # --- FAQ as ChatInterface ---
     with gr.Tab("FAQ Chat"):
         gr.Markdown("Chatea con el índice de **FAQs**. Ajusta τ (búsqueda), Top-K y el umbral de abstención si lo necesitas.")
-        with gr.Row():
-            use_faq     = gr.Checkbox(value=True,  label="Usar FAQ")
-            use_docs    = gr.Checkbox(value=False, label="Usar Documentos (RAG)")
-            use_chatgpt = gr.Checkbox(value=False, label="Usar ChatGPT con Documentos")
         tau = gr.Slider(0.0, 1.0, value=0.35, step=0.01, label="Tau de búsqueda (FAQ)")
         topk = gr.Slider(1, 10, value=5, step=1, label="Top-K evidencias")
-        tau_conf = gr.Slider(0.0, 1.0, value=0.70, step=0.01, label="Umbral de confianza para abstenerse")
+        tau_conf = gr.Slider(0.0, 1.0, value=0.30, step=0.01, label="Umbral de confianza para abstenerse")
         debug = gr.Checkbox(value=False, label="Mostrar info de depuración (conf/ref)")
 
         gr.ChatInterface(
             fn=chat_faq_fn,                   
             type="messages",
             additional_inputs=[tau, topk, tau_conf, debug],
-            title="Chat (FAQ / RAG / RAG+ChatGPT)",
-            description="Haz una pregunta. Marca las casillas para elegir el modo. FAQ = índice de preguntas; Documentos = PDFs; ChatGPT+Docs = síntesis con contexto.",
+            title="RAG FAQ",
+            description="Haz una pregunta. El bot recupera respuestas del índice de FAQs; se abstiene si la confianza < umbral.",
     )
         # --- FAQ Top-K (non-chat) ---
         gr.Markdown("---\n### 🔎 Buscar en FAQs (Top-K sin chat)")
@@ -343,6 +391,26 @@ with gr.Blocks(title="AI Support Suite") as demo:
         go = gr.Button("Guardar + Recalcular Tópicos + Indexar")
         status = gr.Textbox(label="Estado")
         go.click(index_pdfs, inputs=[up], outputs=[status])
+        
+       # --- Unified Chat ---
+    with gr.Tab("Unified Chat"):
+        gr.Markdown("Chatea con el índice de **FAQs**. Ajusta τ (búsqueda), Top-K y el umbral de abstención si lo necesitas.")
+        with gr.Row():
+            use_faq     = gr.Checkbox(value=True,  label="Usar FAQ")
+            use_docs    = gr.Checkbox(value=False, label="Usar Documentos (RAG)")
+            use_chatgpt = gr.Checkbox(value=False, label="Usar ChatGPT con Documentos")
+        tau = gr.Slider(0.0, 1.0, value=0.35, step=0.01, label="Tau de búsqueda (FAQ)")
+        topk = gr.Slider(1, 10, value=5, step=1, label="Top-K evidencias")
+        tau_conf = gr.Slider(0.0, 1.0, value=0.70, step=0.01, label="Umbral de confianza para abstenerse")
+        debug = gr.Checkbox(value=False, label="Mostrar info de depuración (conf/ref)")
+
+        gr.ChatInterface(
+            fn=unified_chat_fn,                 
+            type="messages",
+            additional_inputs=[use_faq, use_docs, use_chatgpt, tau, topk, tau_conf, debug],
+            title="Chat (FAQ / RAG / RAG+ChatGPT)",
+            description="Haz una pregunta. Marca las casillas para elegir el modo. FAQ = índice de preguntas; Documentos = PDFs; ChatGPT+Docs = síntesis con contexto.",
+    )
 
     # --- Dashboard (embedded + link) ---
     with gr.Tab("Dashboard"):

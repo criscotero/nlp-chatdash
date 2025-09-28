@@ -29,6 +29,7 @@ dependencies = [
     "pydantic-settings>=2",
     "nltk==3.9.1",
     "streamlit-autorefresh==1.0.1",
+    "openai>=1.109.1",
 ]
 
 [tool.setuptools]

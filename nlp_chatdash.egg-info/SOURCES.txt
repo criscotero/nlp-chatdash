@@ -6,16 +6,19 @@ pyproject.toml
 ./app/api/main.py
 ./app/dashboard/dashboard_app.py
 ./app/features/clustering.py
+./app/features/docs_index.py
 ./app/features/embeddings.py
 ./app/features/topics.py
 ./app/io/pdf_reader.py
 ./app/pipeline/ingest.py
+./app/pipeline/log_decorators copy.py
 ./app/pipeline/log_decorators.py
 ./app/pipeline/log_utils.py
 ./app/pipeline/registry.py
 ./app/pipeline/topics.py
 ./app/rag/eval.py
 ./app/rag/infer.py
+./app/rag/synthesis.py
 ./app/rag/train.py
 ./app/ui/gradio_app.py
 ./app/utils/hash.py
@@ -26,11 +29,14 @@ app/__init__.py
 app/cli.py
 app/config.py
 app/api/main.py
+app/dashboard/dashboard_app.py
 app/features/clustering.py
 app/features/embeddings.py
 app/features/topics.py
 app/io/pdf_reader.py
 app/pipeline/ingest.py
+app/pipeline/log_decorators.py
+app/pipeline/log_utils.py
 app/pipeline/registry.py
 app/pipeline/topics.py
 app/rag/eval.py
