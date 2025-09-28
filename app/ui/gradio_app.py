@@ -283,6 +283,10 @@ with gr.Blocks(title="AI Support Suite") as demo:
     # --- FAQ as ChatInterface ---
     with gr.Tab("FAQ Chat"):
         gr.Markdown("Chatea con el índice de **FAQs**. Ajusta τ (búsqueda), Top-K y el umbral de abstención si lo necesitas.")
+        with gr.Row():
+            use_faq     = gr.Checkbox(value=True,  label="Usar FAQ")
+            use_docs    = gr.Checkbox(value=False, label="Usar Documentos (RAG)")
+            use_chatgpt = gr.Checkbox(value=False, label="Usar ChatGPT con Documentos")
         tau = gr.Slider(0.0, 1.0, value=0.35, step=0.01, label="Tau de búsqueda (FAQ)")
         topk = gr.Slider(1, 10, value=5, step=1, label="Top-K evidencias")
         tau_conf = gr.Slider(0.0, 1.0, value=0.70, step=0.01, label="Umbral de confianza para abstenerse")
@@ -292,8 +296,8 @@ with gr.Blocks(title="AI Support Suite") as demo:
             fn=chat_faq_fn,                   
             type="messages",
             additional_inputs=[tau, topk, tau_conf, debug],
-            title="RAG FAQ",
-            description="Haz una pregunta. El bot recupera respuestas del índice de FAQs; se abstiene si la confianza < umbral.",
+            title="Chat (FAQ / RAG / RAG+ChatGPT)",
+            description="Haz una pregunta. Marca las casillas para elegir el modo. FAQ = índice de preguntas; Documentos = PDFs; ChatGPT+Docs = síntesis con contexto.",
     )
         # --- FAQ Top-K (non-chat) ---
         gr.Markdown("---\n### 🔎 Buscar en FAQs (Top-K sin chat)")
