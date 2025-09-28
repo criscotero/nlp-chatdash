@@ -297,22 +297,39 @@ with gr.Blocks(title="AI Support Suite") as demo:
     )
         # --- FAQ Top-K (non-chat) ---
         gr.Markdown("---\n### 🔎 Buscar en FAQs (Top-K sin chat)")
-        q = gr.Textbox(label="Tu pregunta (FAQ)")
+        q = gr.Textbox(label="Tu pregunta (FAQ)",
+                    lines=3,          
+                    max_lines=6,      
+                    placeholder="En que te podemos ayudar...")
         tau = gr.Slider(0.0, 1.0, value=0.35, step=0.01, label="Tau de búsqueda (similaridad)")
         k = gr.Slider(1, 10, value=5, step=1, label="Top-K evidencias")
         tau_conf = gr.Slider(0.0, 1.0, value=0.35, step=0.01, label="Umbral de confianza para abstenerse")
         btn = gr.Button("Responder")
-        ans = gr.Textbox(label="Respuesta")
+        ans = gr.Textbox(label="Respuesta",
+                    lines=3,          
+                    max_lines=6,      
+                    placeholder="Respuesta...")
         info = gr.JSON(label="Debug (confidence, mode, top-k)")
         btn.click(faq_answer, inputs=[q, tau, k, tau_conf], outputs=[ans, info])
 
     # --- Docs Q&A ---
     with gr.Tab("Docs Q&A (RAG PDFs)"):
-        qq  = gr.Textbox(label="Tu pregunta sobre documentos")
+        
         kk  = gr.Slider(1, 10, value=5, step=1, label="Top-K chunks")
         tau = gr.Slider(0.0, 1.0, value=0.35, step=0.01, label="Umbral de similitud (τ)")
+        qq = gr.Textbox(
+            label="Tu pregunta sobre documentos",
+            lines=3,          
+            max_lines=6,      
+            placeholder="Escribe aquí tu pregunta..."
+            
+            )
         ask_btn = gr.Button("Buscar en documentos")
-        ans_docs = gr.Textbox(label="Respuesta")
+        ans_docs = gr.Textbox(label="Respuesta",
+                    lines=3,          
+                    max_lines=6,      
+                    placeholder="Respuesta..."
+        )
         hits = gr.JSON(label="Evidencias (chunks recuperados)")
         ask_btn.click(ask_docs, inputs=[qq, kk, tau], outputs=[ans_docs, hits])
         
