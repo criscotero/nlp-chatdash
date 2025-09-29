@@ -35,12 +35,12 @@ def log_query_event(
     artifacts_dir: Path,
     *,
     answer: str,
-    mode: str,                       # "answer" | "abstain" | ...
+    mode: str,                       
     latency_ms: Optional[int],
     sources: Optional[list[str]] = None,
     doc: Optional[str] = None,
     chunk_id: Optional[int] = None,
-    **extra: Any,                    # accepts confidence, threshold, top_sim, query, etc.
+    **extra: Any,                    
 ) -> None:
     """
     Append a single usage log row. Accepts arbitrary extra fields via **extra.

@@ -1,4 +1,4 @@
-.PHONY: setup api dash train eval gradio
+.PHONY: setup api dash train eval gradio pipeline topics ingest-path init-corpus
 
 setup:
 	uv init
@@ -17,5 +17,25 @@ train:
 eval:
 	PYTHONPATH=. uv run python -m app.cli eval
 
+topics:
+	PYTHONPATH=. uv run python -m app.cli topics
+
 gradio:
 	PYTHONPATH=. uv run python -m app.ui.gradio_app
+
+ingest-path:
+	PYTHONPATH=. uv run python -m app.cli ingest-path
+
+init-corpus:
+	PYTHONPATH=. uv run python -m app.cli init-corpus
+
+pipeline:
+	@echo "🚀 Running full pipeline: train → eval → gradio"
+	$(MAKE) train && \
+	$(MAKE) eval && \
+	$(MAKE) init-corpus && \
+	$(MAKE) gradio
+
+
+
+

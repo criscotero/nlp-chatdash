@@ -72,6 +72,60 @@ elif st.session_state["last_sig"] != _sig:
 st.set_page_config(page_title="AI Docs & FAQ – Dashboard", layout="wide")
 st.title("📊 AI Docs & FAQ – Dashboard")
 
+rag_metrics_path = ARTI / "rag_metrics.json"     
+# -----------------------------
+# 🤖 FAQs – Métricas (solo FAQs)
+# -----------------------------
+st.header("🤖 FAQs – Métricas (solo FAQs)")
+
+# --- Read FAQ eval metrics (rag_metrics.json) ---
+faq_acc_all = faq_acc_any = faq_f1 = None
+faq_n_test = faq_n_train = None
+try:
+    import json
+    if (ARTI / "rag_metrics.json").exists():
+        _m = json.loads(rag_metrics_path.read_text(encoding="utf-8"))
+        faq_acc_all  = _m.get("accuracy_contains_all")
+        faq_acc_any  = _m.get("accuracy_contains_any")   
+        faq_f1       = _m.get("f1")                     
+        faq_n_test   = _m.get("n_test")                 
+        faq_n_train  = _m.get("n_train")                
+except Exception as e:
+    st.warning(f"No pude leer rag_metrics.json: {e}")
+
+# --- Documents processed (count now, without waiting for later sections) ---
+_docs_idx_path = ARTI / "docs_index.parquet"
+_docs_reg_path = ARTI / "docs_registry.parquet"
+
+docs_idx_now = read_parquet(_docs_idx_path)
+docs_reg_now = read_parquet(_docs_reg_path)
+
+n_docs_now = None
+n_chunks_now = None
+if docs_idx_now is not None and len(docs_idx_now) > 0:
+    n_chunks_now = len(docs_idx_now)
+    if "doc" in docs_idx_now.columns:
+        n_docs_now = docs_idx_now["doc"].nunique()
+elif docs_reg_now is not None and len(docs_reg_now) > 0:
+    if "filename" in docs_reg_now.columns:
+        n_docs_now = docs_reg_now["filename"].nunique()
+    if "n_chunks" in docs_reg_now.columns:
+        n_chunks_now = int(docs_reg_now["n_chunks"].fillna(0).sum())
+
+# --- Render KPI cards ---
+c1, c2, c3, c4, c5  = st.columns(5)
+c1.metric("Accuracy (contains ALL)", value=f"{faq_acc_all:.1%}" if isinstance(faq_acc_all, (int, float)) else "—")
+c2.metric("Accuracy (contains ANY)", value=f"{faq_acc_any:.1%}" if isinstance(faq_acc_any, (int, float)) else "—")
+c3.metric("F1 Score",              f"{faq_f1:.3f}"      if isinstance(faq_f1, (int,float)) else "—")
+c4.metric("Nº Preguntas test",         f"{int(faq_n_test):,}"   if isinstance(faq_n_test, (int,float)) else "—")
+c5.metric("Nº Preguntas train",        f"{int(faq_n_train):,}"  if isinstance(faq_n_train, (int,float)) else "—")
+
+
+if n_chunks_now is not None:
+    st.caption(f"Chunks indexados: {n_chunks_now:,}")
+else:
+    st.caption("Chunks indexados: —")
+
 # -----------------------------
 # Helpers
 # -----------------------------
@@ -97,7 +151,6 @@ docs_reg_path = ARTI / "docs_registry.parquet"         # opcional: catálogo de 
 usage_path    = ARTI / "usage_logs.parquet"            # opcional: logs de uso (ver esquema sugerido abajo)
 
 # Chatbot RAG
-rag_metrics_path = ARTI / "rag_metrics.json"           # opcional (contiene accuracy/f1 si usas eval)
 rag_preds_path   = ARTI / "rag_predictions.csv"        # opcional (columnas esperadas: [question, pred, pred_mode, pred_conf, has_source?])
 
 # Tópicos
@@ -108,33 +161,60 @@ tglobal_path = ARTI / "topics_global_embeddings.csv"
 # -----------------------------
 # KPIs de Documentos
 # -----------------------------
-st.header("📄 Documentos – KPIs")
+
+st.subheader("📄 Documentos – KPIs (Documentos Cargados)")
 
 docs_idx = read_parquet(docs_idx_path)
 docs_reg = read_parquet(docs_reg_path)
 
-n_docs = None
-n_chunks = None
-est_tokens = None
+n_docs = n_chunks = est_tokens = None
 
-if docs_idx is not None and len(docs_idx) > 0:
-    n_chunks = len(docs_idx)
-    # intenta contar docs por columna 'doc'
-    if "doc" in docs_idx.columns:
-        n_docs = docs_idx["doc"].nunique()
-    # tokens estimados a partir de texto
-    if "text" in docs_idx.columns:
-        est_tokens = est_tokens_from_text_len(docs_idx["text"])
-elif docs_reg is not None and len(docs_reg) > 0:
-    # fallback: contar en registry
+def _norm_name(x):
+    try:
+        return Path(str(x)).name.strip()
+    except Exception:
+        return str(x).strip()
+
+# 1) Prefer registry (incluye PDFs sin chunks)
+if docs_reg is not None and len(docs_reg) > 0:
     if "filename" in docs_reg.columns:
-        n_docs = docs_reg["filename"].nunique()
+        names = (
+            docs_reg["filename"]
+            .astype(str).map(_norm_name)
+            .replace({"", "nan", "None"}, pd.NA)
+            .dropna()
+            .unique()
+        )
+        n_docs = int(len(names))
     if "n_chunks" in docs_reg.columns:
-        n_chunks = int(docs_reg["n_chunks"].fillna(0).sum())
+        n_chunks = int(pd.to_numeric(docs_reg["n_chunks"], errors="coerce").fillna(0).sum())
 
+# 2) Fallback/complement with index
+if docs_idx is not None and len(docs_idx) > 0:
+    if (n_docs is None or n_docs == 0) and "doc" in docs_idx.columns:
+        names = (
+            docs_idx["doc"]
+            .astype(str).map(_norm_name)
+            .replace({"", "nan", "None"}, pd.NA)
+            .dropna()
+            .unique()
+        )
+        n_docs = int(len(names))
+    if n_chunks is None:
+        n_chunks = int(len(docs_idx))
+    if est_tokens is None and "text" in docs_idx.columns:
+        est_tokens = est_tokens_from_text_len(docs_idx["text"])
+
+# 3) Coalesce to zeros for display
+if n_docs is None:
+    n_docs = 0
+if n_chunks is None:
+    n_chunks = 0
+
+# ---- KPIs ----
 c1, c2, c3 = st.columns(3)
-c1.metric("Documentos", value=n_docs if n_docs is not None else "—")
-c2.metric("Chunks indexados", value=n_chunks if n_chunks is not None else "—")
+c1.metric("Documentos", value=f"{n_docs:,}")
+c2.metric("Chunks indexados", value=f"{n_chunks:,}")
 c3.metric("Tokens estimados", value=f"{est_tokens:,}" if est_tokens is not None else "—")
 
 if docs_reg is None and docs_idx is None:
@@ -143,7 +223,8 @@ if docs_reg is None and docs_idx is None:
 # -----------------------------
 # Top documentos más consultados
 # -----------------------------
-st.subheader("📈 Top documentos más consultados")
+st.header("📈 KPIs de Uso")
+st.subheader("Top documentos más consultados")
 
 usage    = read_parquet(usage_path)
 # Esquema sugerido para usage_logs.parquet:

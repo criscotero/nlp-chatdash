@@ -7,6 +7,7 @@ load_dotenv(override=True)
 class Settings(BaseSettings):
     DATA_DIR: Path = Path("data")
     DOCS_DIR: Path = Path("data/raw")
+    DOCS_DIR_INIT: Path = Path("data/docs")
     ARTIFACTS_DIR: Path = Path("data/artifacts")
     MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
     RANDOM_STATE: int = 42

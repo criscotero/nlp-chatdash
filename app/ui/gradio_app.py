@@ -30,7 +30,6 @@ from sentence_transformers import SentenceTransformer
 # -----------------------------
 from app.config import settings
 from app.features.docs_index import add_documents, ensure_index, query
-from app.pipeline.ingest import ingest_pdf
 from app.pipeline.log_decorators import log_query
 from app.pipeline.log_utils import bump, log_ingest_event, log_query_event
 from app.pipeline.topics import build_topics_for_docs
@@ -39,6 +38,7 @@ from app.rag.train import build_faq_index
 from app.utils.hash import sha256_file
 from app.utils.text import norm
 from app.rag.synthesis import synth_with_hits
+from app.pipeline.initialize import initialize_corpus
 
 # --------------------------------------------------------------------------------------
 # Paths & model bootstrap
@@ -152,36 +152,58 @@ def faq_answer(query: str, tau: float = 0.35, k: int = 5, tau_conf: float = 0.35
 # --------------------------------------------------------------------------------------
 def index_pdfs(files):
     """
-    - Ingest PDFs via pipeline (dedup + topics refresh)
-    - Update lightweight Docs Q&A index (chunks + embeddings)
+    UI handler (tiny):
+      - stage uploads into a temp folder
+      - call initialize_corpus(folder)  => ingest + topics + index (saved on disk)
+      - log + bump
     """
-    global _docs_idx_df, _docs_X
-    saved, skipped = 0, 0
-    added_paths: list[Path] = []
+    # 0) collect uploads
+    tmp_paths = [Path(f.name) for f in (files or []) if getattr(f, "name", None)]
+    if not tmp_paths:
+        bump(ARTI)
+        return "No se recibieron PDFs."
 
-    for f in files or []:
-        tmp = Path(f.name)
-        # Centralized ingest (handles SHA-256 dedup + topics build)
-        res = ingest_pdf(tmp)
-        if res.get("status") == "duplicate":
-            skipped += 1
-        else:
-            saved += 1
-        saved_as = res.get("saved_as") or res.get("stats", {}).get("saved_as")
-        if saved_as:
-            added_paths.append(DOCS_DIR / saved_as)
+    # 1) stage to a temp folder (so initializer can take a folder path)
+    staging = ARTI / "_staging_uploads"
+    staging.mkdir(parents=True, exist_ok=True)
+    staged = []
+    for p in tmp_paths:
+        if p.exists() and p.suffix.lower() == ".pdf":
+            dest = staging / p.name
+            # copy (not move) to keep Gradio tmp intact
+            dest.write_bytes(p.read_bytes())
+            staged.append(dest)
 
-        # Log ingestion
-        log_ingest_event(ARTI, doc=saved_as or tmp.name, status=res.get("status","unknown"))
-    # Update docs index for all (new or duplicate; add_documents is idempotent)
-    if added_paths:
-        _docs_idx_df, _docs_X = add_documents(added_paths, _model)
+    if not staged:
+        bump(ARTI)
+        return "No se encontraron PDFs válidos."
 
+    # 2) initialize corpus from that folder (topics + index persisted)
+    #    reindex="added" is fast; use "all" if you changed chunking/embeddings
+    res = initialize_corpus(init_path=staging)
+
+    # 3) logging (best-effort)
+    added = [Path(x).name for x in res.get("added_paths", [])]
+    for name in added:
+        log_ingest_event(ARTI, doc=name, status="ingested")
+    # duplicates aren't listed in added_paths; log uploads that didn't appear as 'ingested'
+    uploaded_names = {p.name for p in staged}
+    ingested_names = set(added)
+    for name in sorted(uploaded_names - ingested_names):
+        log_ingest_event(ARTI, doc=name, status="duplicate")
+
+    # 4) bump dashboard watchers
     bump(ARTI)
-    stats = res.get("stats", {}) if files else {}
-    return (f"✅ Guardados {saved}, omitidos {skipped}. "
-            f"Docs: {stats.get('n_docs',0)} | Páginas: {stats.get('n_pages',0)} | "
-            f"Tópicos: {stats.get('n_topics',0)}")
+
+    # 5) user message
+    saved   = int(res.get("saved", 0))
+    skipped = int(res.get("skipped", 0))
+    stats   = res.get("stats", {}) or {}
+    return (
+        f"✅ Guardados {saved}, omitidos {skipped}. "
+        f"Docs: {stats.get('n_docs', 0)} | Páginas: {stats.get('n_pages', 0)} | "
+        f"Tópicos: {stats.get('n_topics', 0)}"
+    )
 
 @log_query(ARTI, kind="docs")  # we'll make the decorator handle abstention
 def ask_docs(query_text: str, k: int = 5, tau: float = 0.35):
@@ -286,16 +308,16 @@ def train_from_csv(csv_file):
 # --- One router for the 3 modes ---
 def unified_chat_fn(
     message: str,
-    history,              # ChatInterface passes this; you can ignore
+    history,              
     use_faq: bool,
     use_docs: bool,
-    use_chatgpt: bool,    # only meaningful if use_docs=True
+    use_chatgpt: bool,    
     tau: float,
     k: int,
     tau_conf: float,
     debug: bool,
 ):
-    # Normalize choices to the three intended modes
+   
     # 1) FAQ only
     if (use_faq and not use_docs) or (not use_faq and not use_docs):
         # Reuse your existing FAQ chat (decorated, returns the proper dict)
@@ -303,8 +325,8 @@ def unified_chat_fn(
 
     # 2) DOCS only
     if use_docs and not use_chatgpt:
-        ans, doc_hits = ask_docs(message, k=int(k), tau=float(tau))  # decorated; logs RAG usage
-        # Let the decorator decide abstention; show hits anyway
+        ans, doc_hits = ask_docs(message, k=int(k), tau=float(tau))  
+        
         return {
             "role": "assistant",
             "content": ans,
@@ -315,12 +337,12 @@ def unified_chat_fn(
 
     # 3) DOCS + ChatGPT (synthesis on top of hits)
     if use_docs and use_chatgpt:
-        ans, doc_hits = ask_docs(message, k=int(k), tau=float(tau))  # decorated; logs retrieval
+        ans, doc_hits = ask_docs(message, k=int(k), tau=float(tau))  
         synth = synth_with_hits(message, doc_hits, ans)
         return {
             "role": "assistant",
             "content": synth,
-            "answer": synth,   # expose synthesized text for logs if you later decorate this
+            "answer": synth,   
             "mode": "answer" if doc_hits else "abstain",
             "hits": doc_hits,
         }
@@ -393,7 +415,7 @@ with gr.Blocks(title="AI Support Suite") as demo:
         go.click(index_pdfs, inputs=[up], outputs=[status])
         
        # --- Unified Chat ---
-    with gr.Tab("Unified Chat"):
+    with gr.Tab("CHAT: FAQs + DOCs + ChatGPT"):
         gr.Markdown("Chatea con el índice de **FAQs**. Ajusta τ (búsqueda), Top-K y el umbral de abstención si lo necesitas.")
         with gr.Row():
             use_faq     = gr.Checkbox(value=True,  label="Usar FAQ")
