@@ -130,6 +130,4 @@ nlp-chatdash/
 
 * **`make init-corpus`** regenera todo el corpus: copia los PDFs a `data/raw`, actualiza el registro, genera tópicos y reconstruye el índice de chunks.
   Es ideal para inicializar el proyecto o cuando se agregan muchos documentos de golpe.
-  Puedes llamarlo de dos formas:
-
 
