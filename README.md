@@ -11,7 +11,8 @@ Ofrece una interfaz conversacional con **Gradio**, un panel de control en **Stre
 
   ```bash
   pip install uv
-````
+  ```
+
 
 * Las dependencias del proyecto están listadas en `requirements.txt` y se gestionan a través de `uv`.
 
