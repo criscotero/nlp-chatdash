@@ -113,7 +113,7 @@ nlp-chatdash/
 | `make eval`        | Ejecuta la evaluación del índice entrenado sobre un conjunto de prueba.                                             |
 | `make topics`      | Reconstruye los artefactos de tópicos (c‑TF‑IDF) a partir de los PDFs de entrada.                                   |
 | `make gradio`      | Inicia la interfaz conversacional de Gradio en `http://127.0.0.1:7860`.                                             |
-| `make ingest-path` | Ingiere todos los PDFs de una carpeta específica y actualiza los tópicos de forma incremental. Ejemplo:             |
+| `make ingest-path` | Ingiere todos los PDFs de una carpeta específica y actualiza los tópicos de forma incremental.            |
 |                    | `make ingest-path path=/mi/ruta/a/pdfs`.                                                                            |
 | `make init-corpus` | Ingiere todos los PDFs en la ruta indicada (`path=<ruta>`), regenera los tópicos y reconstruye el índice de chunks. |
 |                    | Si no se pasa `path`, utilizará el valor por defecto configurado (`settings.DOCS_DIR_INIT`).                        |
